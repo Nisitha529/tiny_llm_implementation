@@ -57,6 +57,8 @@ function(tinyllm_test name source)
   add_executable(${name} ${source} ${CMAKE_CURRENT_SOURCE_DIR}/tests/check.cpp)
   target_link_libraries(${name} PRIVATE tinyllm)
   target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+  # Folder of small committed test files (tests/data/), e.g. numpy-made .npy files.
+  target_compile_definitions(${name} PRIVATE TINYLLM_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
@@ -65,7 +67,7 @@ tinyllm_test(test_config tests/test_config.cpp)
 # Uncomment each line once its test file has a main() and real checks.
 # common
 tinyllm_test(test_bf16       tests/common/test_bf16.cpp)
-# tinyllm_test(test_npy        tests/common/test_npy.cpp)
+tinyllm_test(test_npy        tests/common/test_npy.cpp)
 # tinyllm_test(test_qweights   tests/common/test_qweights.cpp)
 # fp kernels
 tinyllm_test(test_fp_rmsnorm   tests/fp/test_rmsnorm.cpp)
