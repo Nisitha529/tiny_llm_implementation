@@ -20,15 +20,15 @@ namespace tinyllm {
 
 namespace {
 
-const char kMagic[6] = {'\x93', 'N', 'U', 'M', 'P', 'Y'};
-const std::size_t kAlign = 64;  // numpy pads magic + length + header to this
+  const char kMagic[6] = {'\x93', 'N', 'U', 'M', 'P', 'Y'};
+  const std::size_t kAlign = 64;  // numpy pads magic + length + header to this
 
-[[noreturn]] void fail(const std::string& path, const std::string& why) {
+  [[noreturn]] void fail(const std::string& path, const std::string& why) {
     throw std::runtime_error("npy: " + path + ": " + why);
-}
+  }
 
-// "<f4" -> 4, "<u2" -> 2, "|u1" -> 1. Throws for big-endian or unknown text.
-std::size_t item_size(const std::string& path, const std::string& dtype) {
+  // "<f4" -> 4, "<u2" -> 2, "|u1" -> 1. Throws for big-endian or unknown text.
+  std::size_t item_size(const std::string& path, const std::string& dtype) {
     if (dtype.size() < 3) fail(path, "bad dtype '" + dtype + "'");
     if (dtype[0] == '>') fail(path, "big-endian dtype '" + dtype + "' not supported");
     if (dtype[0] != '<' && dtype[0] != '|') fail(path, "bad dtype '" + dtype + "'");
@@ -40,7 +40,7 @@ std::size_t item_size(const std::string& path, const std::string& dtype) {
     }
     if (size == 0) fail(path, "bad dtype '" + dtype + "'");
     return size;
-}
+  }
 
 // Number of elements. {3, 4} -> 12, {} (a scalar) -> 1.
 std::int64_t element_count(const std::vector<std::int64_t>& shape) {

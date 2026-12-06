@@ -9,15 +9,15 @@
 
 namespace tinyllm {
 
-struct NpyArray {
+  struct NpyArray {
     std::string dtype;                // numpy type string, e.g. "<f4", "<u2", "<u4"
     std::vector<std::int64_t> shape;
     std::vector<std::uint8_t> data;   // raw little-endian bytes
-};
+  };
 
-// Throws std::runtime_error if the file is missing or malformed.
-NpyArray read_npy(const std::string& path);
+  // Throws std::runtime_error if the file is missing or malformed.
+  NpyArray read_npy(const std::string& path);
 
-void write_npy(const std::string& path, const NpyArray& array);
+  void write_npy(const std::string& path, const NpyArray& array);
 
 }  // namespace tinyllm
