@@ -68,7 +68,7 @@ tinyllm_test(test_config tests/test_config.cpp)
 # common
 tinyllm_test(test_bf16       tests/common/test_bf16.cpp)
 tinyllm_test(test_npy        tests/common/test_npy.cpp)
-# tinyllm_test(test_qweights   tests/common/test_qweights.cpp)
+tinyllm_test(test_qweights   tests/common/test_qweights.cpp)
 # fp kernels
 tinyllm_test(test_fp_rmsnorm   tests/fp/test_rmsnorm.cpp)
 # tinyllm_test(test_fp_embedding tests/fp/test_embedding.cpp)
