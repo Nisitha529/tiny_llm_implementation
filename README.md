@@ -14,10 +14,12 @@ ARM cores load weights and handle text input and output.
 
 | Phase | What | State |
 |---|---|---|
-| 0 | Reference data from mlx-lm (`reference/`) | Not started |
-| 1 | C++ kernels, float and hardware-exact (`cpp/`) | Config header only |
+| 0 | Reference data from mlx-lm (`reference/`) | Done |
+| 1 | C++ kernels, float and hardware-exact (`cpp/`) | In progress: `bf16`, `npy`, `qweights`, `fp/rmsnorm` done |
 | 2 | RTL kernels plus Verilator testbenches (`rtl/`) | Not started |
 | 3 | Zybo Z7-20 build and ARM software (`fpga/`) | Not started |
+
+The step-by-step plan, with status, is in [docs/roadmap.md](docs/roadmap.md).
 
 ## Target
 
@@ -60,6 +62,7 @@ argmax). [docs/kernels.md](docs/kernels.md) defines each one.
 
 | File | Contents |
 |---|---|
+| [docs/roadmap.md](docs/roadmap.md) | Phases, steps in order, status, and the decisions behind the order |
 | [docs/model.md](docs/model.md) | Qwen3-0.6B shapes, tensor list, one decode step, work per token |
 | [docs/kernels.md](docs/kernels.md) | Exact math, inputs, outputs and calls per token for each kernel |
 | [docs/number_formats.md](docs/number_formats.md) | 4-bit weight storage, BF16, activation format choices, decision log |

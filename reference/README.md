@@ -12,8 +12,9 @@ python3 -m venv reference/.venv
 reference/.venv/bin/pip install -r reference/requirements.txt
 ```
 
-The pinned versions installed and ran on this machine's Linux CPU. MLX's
-Linux build is CPU-only, which is enough here.
+The pinned versions install and run on this machine's Linux CPU (Python 3.10).
+MLX's Linux build is CPU-only, which is enough here, but slow: about 3.5 s per
+token.
 
 ## Checkpoint
 
@@ -25,17 +26,35 @@ snapshot_download('Qwen/Qwen3-0.6B-MLX-4bit', local_dir='weights/Qwen3-0.6B-MLX-
 ```
 
 `huggingface_hub` is installed as a dependency of mlx-lm. Re-running the
-command resumes an interrupted download, which helps on a slow connection.
+command resumes an interrupted download.
 
-## Scripts (to write)
+## Scripts
 
-| Script | Purpose |
-|---|---|
-| `scripts/export_weights.py` | Write each checkpoint tensor to `weights/npy/<tensor name>.npy` for the C++ loader. BF16 tensors are stored as `uint16` holding the raw bits. |
-| `scripts/check_format.py` | Confirm the 4-bit packing order and BF16 rounding (see [../docs/number_formats.md](../docs/number_formats.md)) |
-| `scripts/dump_reference.py` | Run a prompt step by step through mlx-lm's own modules and save every tap point to `reference/data/<run>/` |
-| `scripts/generate.py` | Plain greedy generation, to record the expected output tokens |
+Run each from the repo root, in this order. Add `-h` for options.
 
-Phase 0 is done when `dump_reference.py` writes a full set of files for a
-short prompt and the greedy tokens from `generate.py` match the `tokens.npy`
-it saved.
+| Script | Purpose | Time |
+|---|---|---|
+| `scripts/export_weights.py` | Writes each checkpoint tensor to `weights/npy/<tensor name>.npy` (U32 codes as `<u4`, BF16 as `<u2` raw bits) plus `manifest.json`, and checks the tensor set against `docs/model.md` | seconds |
+| `scripts/check_format.py` | Confirms the 4-bit packing order and the BF16 rounding rule against MLX | seconds |
+| `scripts/dump_reference.py` | Feeds a prompt one token at a time through mlx-lm's own modules and saves every tap point to `reference/data/<run>/`. Requires bit-identical logits to mlx-lm's `model(...)` at every position. | about 7 s per position |
+| `scripts/generate.py` | Plain greedy generation with mlx-lm's `stream_generate` (batched prompt). With `--run <run>`, requires the same tokens as that run's `tokens.npy`. `--chat` uses the chat template. | about 4 s per token |
+
+```bash
+P=reference/.venv/bin/python
+$P reference/scripts/export_weights.py
+$P reference/scripts/check_format.py
+$P reference/scripts/dump_reference.py                    # run "default"
+$P reference/scripts/generate.py --run default            # must print MATCH
+$P reference/scripts/dump_reference.py --prompt "Hello" --max-new-tokens 4 --run hello
+```
+
+The default prompt is `def fibonacci(n):`, which continues as Python code.
+This model answers questions properly only with `--chat`; as plain text,
+`The capital of France is` continues as `" 1200000…"` on every path. That is
+the model's real output, not a bug.
+
+## Status
+
+Phase 0 is done (2026-12-10): all four scripts run, `check_format.py`
+confirms both format assumptions, and `generate.py` matches the dump's tokens.
+Findings are recorded in [../docs/number_formats.md](../docs/number_formats.md).

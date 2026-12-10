@@ -15,12 +15,19 @@ The weight value is `w = q · s + b`. For a row of 1024 inputs that is 512
 bytes of codes plus 8 × 4 bytes of scale and offset, which is 544 bytes, or
 0.53125 bytes per weight.
 
-**Code order inside each 32-bit word:** element `j` sits in bits
-`[4·(j%8)+3 : 4·(j%8)]`, lowest nibble first. tiny-llm's own
-`dequantize_weights` (`src/tiny_llm_ref/quantize.py`, commit `31361c3`) unpacks
-with shifts 0, 4, …, 28, and its Week 2 Day 2 tests compare that against
-`mx.dequantize`. That evidence comes from reading the code only, so still
-check it once in Phase 0 (`reference/scripts/check_format.py`).
+**Code order inside each 32-bit word (confirmed):** element `j` sits in bits
+`[4·(j%8)+3 : 4·(j%8)]`, lowest nibble first. `reference/scripts/check_format.py`
+decodes four real matrices this way and gets output bit-identical to
+`mx.dequantize`; the opposite order does not match.
+
+**How MLX rounds when it dequantizes (measured):** `mx.dequantize` works in
+bf16 arithmetic and rounds twice, `w = round_bf16(round_bf16(q · s) + b)`.
+That matches 100% of elements; a single float rounding matches only about 35%.
+`cpp/src/common/qweights.cpp` (`weight_at`) keeps the single float rounding,
+which is closer to the exact value; it differs from MLX by at most 0.054 of a
+quantization step (`|s|`). Expect that much difference in real-data tests of
+`fp/embedding`. The projections use `mx.quantized_matmul`, whose internal
+rounding has not been measured; the dumped taps include its effect.
 
 Norm weights (`*_layernorm`, `q_norm`, `k_norm`, `model.norm`) are plain BF16.
 
@@ -28,8 +35,12 @@ Norm weights (`*_layernorm`, `q_norm`, `k_norm`, `model.norm`) are plain BF16.
 
 1 sign bit, 8 exponent bits and 7 mantissa bits: the top 16 bits of an FP32
 value. Converting BF16 to FP32 is a 16-bit shift. Converting FP32 to BF16
-needs a rounding rule (round-to-nearest-even is what MLX is expected to use;
-confirm it).
+rounds to nearest, ties to even. **Confirmed:** `cpp/src/common/bf16.cpp` and
+MLX's `astype(bfloat16)` agree on all edge cases and on about 2 million random
+finite values (`check_format.py`). Both turn every NaN into `0x7FC0`.
+
+The mlx-lm reference runs every activation in bf16; the dumped tap files hold
+those values as float32, which is exact.
 
 ## Activations: open decision
 
@@ -57,3 +68,6 @@ too.
 | Date | Decision | Reason | Evidence |
 |---|---|---|---|
 | 2026-11-07 | Weights stay in the checkpoint's 4-bit format | Avoids re-quantizing; matches tiny-llm | — |
+| 2026-12-10 | 4-bit codes are unpacked lowest nibble first | Matches the checkpoint | `check_format.py`: bit-exact vs `mx.dequantize` on 4 matrices |
+| 2026-12-10 | FP32→BF16 rounding is round-to-nearest-even, NaN → `0x7FC0` | Matches MLX | `check_format.py`: 0 mismatches on edge cases and ~2M random values |
+| 2026-12-10 | `fp/` dequantizes in float with one rounding, not MLX's two bf16 roundings | `fp/` is the exact reference | Differs from `mx.dequantize` by ≤ 0.054 quantization steps |
