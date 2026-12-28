@@ -30,7 +30,8 @@ whether the whole model still produces the same greedy tokens. Details:
 - [x] Checkpoint `Qwen/Qwen3-0.6B-MLX-4bit` in `weights/`
 - [x] `export_weights.py`: 704 tensors to `weights/npy/`
 - [x] `check_format.py`: nibble order and BF16 rounding confirmed against MLX
-- [x] `dump_reference.py`: every tap point for a prompt, checked bit-exact against mlx-lm's own forward
+- [x] `dump_reference.py`: every tap point for a prompt, checked bit-exact against mlx-lm's own forward.
+  Two runs: `default` (float32, the golden reference) and `bf16` (mlx-lm's default type, for comparison)
 - [x] `generate.py`: mlx-lm's batched generation gives the same greedy tokens
 
 ## Phase 1a: float C++ model (golden reference)
@@ -38,12 +39,12 @@ whether the whole model still produces the same greedy tokens. Details:
 | # | Step | Status | Notes |
 |---|---|---|---|
 | 1 | `common/bf16` | ✅ | |
-| 2 | `fp/rmsnorm` | ✅ | Real-data test (case 8) now possible |
+| 2 | `fp/rmsnorm` | ✅ | Real data: within 2.7e-6 relative on all 4 uses (layer norms, QK-norms, final norm) |
 | 3 | `common/npy` | ✅ | |
 | 4 | `common/qweights` | ✅ | |
-| 5 | `fp/embedding` | | First test on real data: one row vs `pos0/embed.npy` |
-| 6 | `fp/qmatvec` | | 97.5% of the work. Test per projection vs `L00_q.npy` etc. |
-| 7 | `fp/vecops` | | `residual_add`, `argmax` |
+| 5 | `fp/embedding` | ✅ | Real data: bit-exact on every fed token |
+| 6 | `fp/qmatvec` | ✅ | Real data: all 7 projections of layers 0, 13, 27 and `lm_head`, within 3.4e-5 × rms |
+| 7 | `fp/vecops` | ✅ | Real data: 616 residual adds bit-exact; argmax picks mlx-lm's token at every step |
 | 8 | `fp/swiglu` | | vs `L00_act.npy` |
 | 9 | `fp/rope` | | `L00_q_norm` → `L00_q_rope` |
 | 10 | `model/kv_cache`, `fp/attention` | | Cache built from `k_rope`/`v` of earlier positions |
@@ -86,6 +87,7 @@ the `hw` model running on the ARM. Board budget: [zybo_z7_20.md](zybo_z7_20.md).
 | Decision | Reason |
 |---|---|
 | mlx-lm is the reference, not PyTorch | It runs the exact 4-bit checkpoint and arithmetic that tiny-llm uses |
+| The golden run uses float32 activations | MLX's CPU bf16 matmul keeps a bf16 running sum, so its outputs can be several percent off the true value; the float32 run agrees with `fp/` to about 1e-5 |
 | `fp/` stays exact; approximations live only in `hw/` | One fixed yardstick to measure every approximation against |
 | Activation format is chosen by measurement (Phase 1b), not up front | Its accuracy cost can only be seen on the real model |
 | `embedding` before `qmatvec` | One row of `weight_at` is the smallest real-data check of the 4-bit format |

@@ -51,6 +51,7 @@ target_compile_options(tinyllm PUBLIC -Wall -Wextra -Wpedantic)
 
 # ---------------------------------------------------------------- tests
 enable_testing()
+get_filename_component(TINYLLM_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 
 # tinyllm_test(<name> <source>): build one test program and register it with ctest.
 function(tinyllm_test name source)
@@ -59,7 +60,18 @@ function(tinyllm_test name source)
   target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
   # Folder of small committed test files (tests/data/), e.g. numpy-made .npy files.
   target_compile_definitions(${name} PRIVATE TINYLLM_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+  # Repo root, for real-data tests (weights/npy/, reference/data/).
+  target_compile_definitions(${name} PRIVATE TINYLLM_REPO_ROOT="${TINYLLM_REPO_ROOT}")
   add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+# tinyllm_real_test(<name>): also run test <name> with --real, as ctest entry
+# <name>_real. It compares against the Phase 0 files, which git does not track;
+# without them it is reported as skipped (return code 77), not failed.
+#   ctest -L real     only these     ctest -LE real    everything else
+function(tinyllm_real_test name)
+  add_test(NAME ${name}_real COMMAND ${name} --real)
+  set_tests_properties(${name}_real PROPERTIES SKIP_RETURN_CODE 77 LABELS real)
 endfunction()
 
 tinyllm_test(test_config tests/test_config.cpp)
@@ -71,9 +83,14 @@ tinyllm_test(test_npy        tests/common/test_npy.cpp)
 tinyllm_test(test_qweights   tests/common/test_qweights.cpp)
 # fp kernels
 tinyllm_test(test_fp_rmsnorm   tests/fp/test_rmsnorm.cpp)
-# tinyllm_test(test_fp_embedding tests/fp/test_embedding.cpp)
-# tinyllm_test(test_fp_qmatvec   tests/fp/test_qmatvec.cpp)
-# tinyllm_test(test_fp_vecops    tests/fp/test_vecops.cpp)
+tinyllm_test(test_fp_embedding tests/fp/test_embedding.cpp)
+tinyllm_test(test_fp_qmatvec   tests/fp/test_qmatvec.cpp)
+tinyllm_test(test_fp_vecops    tests/fp/test_vecops.cpp)
+# real-data runs of the same programs (ctest -L real)
+tinyllm_real_test(test_fp_rmsnorm)
+tinyllm_real_test(test_fp_embedding)
+tinyllm_real_test(test_fp_qmatvec)
+tinyllm_real_test(test_fp_vecops)
 # tinyllm_test(test_fp_swiglu    tests/fp/test_swiglu.cpp)
 # tinyllm_test(test_fp_rope      tests/fp/test_rope.cpp)
 # tinyllm_test(test_fp_attention tests/fp/test_attention.cpp)

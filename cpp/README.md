@@ -19,7 +19,8 @@ cpp/
 │   └── model/                  weights.hpp, kv_cache.hpp, qwen3.hpp (decode step)
 ├── src/                        one .cpp per header above (common/, fp/, hw/, model/)
 ├── tests/
-│   ├── check.hpp               shared test helpers
+│   ├── check.hpp, check.cpp    shared test helpers (compare, load real data)
+│   ├── data/                   small numpy-made .npy files for test_npy
 │   ├── common/ fp/ hw/ model/  one test file per header
 │   └── test_config.cpp
 └── tools/                      run_model.cpp, format_sweep.cpp
@@ -38,10 +39,11 @@ be a namespace name.
 
 ## Current state
 
-Every file exists. Headers in `common/`, `fp/` and `model/` declare the planned
-interfaces. `hw/` headers are placeholders until the activation format is
-chosen. Source files contain only a TODO, and each test file lists its planned
-checks as comments.
+Done and tested, on hand-built, random and real data: `common/bf16`,
+`common/npy`, `common/qweights`, `fp/rmsnorm`, `fp/embedding`, `fp/qmatvec`
+and `fp/vecops`. The other `fp/`, `model/` and `hw/` sources are still TODO
+stubs. `hw/` headers stay placeholders until the activation format is chosen.
+Step-by-step status: [../docs/roadmap.md](../docs/roadmap.md).
 
 ## Rules
 
@@ -67,6 +69,9 @@ checks as comments.
 2. Write the test in `tests/<set>/test_<kernel>.cpp` with a `main()` that
    returns non-zero on failure.
 3. Uncomment its `tinyllm_test(...)` line in `CMakeLists.txt`.
+4. For a real-data check, handle `--real` in `main()`. Return `check::kSkip`
+   when the data is missing, and add `tinyllm_real_test(<name>)` in
+   `CMakeLists.txt`.
 
 ## Build
 
@@ -74,7 +79,15 @@ checks as comments.
 cmake -S cpp -B build/cpp
 cmake --build build/cpp
 ctest --test-dir build/cpp --output-on-failure
+ctest --test-dir build/cpp -L real -V    # real-data tests only, with their measured errors
 ```
+
+Tests named `*_real` compare against the Phase 0 files (`weights/npy/`,
+`reference/data/default/`). Git doesn't track those files, so without them
+these tests report "Skipped", not "Failed". See [../docs/verification.md](../docs/verification.md).
+
+Real-data tests use the helpers in `tests/check.hpp`: `load_qmatrix`,
+`load_f32`, `ref_path` and so on.
 
 ## Order
 

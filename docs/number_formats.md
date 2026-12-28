@@ -26,8 +26,19 @@ That matches 100% of elements; a single float rounding matches only about 35%.
 `cpp/src/common/qweights.cpp` (`weight_at`) keeps the single float rounding,
 which is closer to the exact value; it differs from MLX by at most 0.054 of a
 quantization step (`|s|`). Expect that much difference in real-data tests of
-`fp/embedding`. The projections use `mx.quantized_matmul`, whose internal
-rounding has not been measured; the dumped taps include its effect.
+`fp/embedding`.
+
+**How MLX's bf16 matmul rounds on the CPU (measured):** with bf16 activations,
+`mx.quantized_matmul` dequantizes each weight as above, rounds each product
+`w·x` to bf16, and adds the products into a **bf16 running sum**, rounding
+after every add. That reproduces its output for 100% of elements. Over 1024
+or 3072 terms this loses a lot: in layer 0's `q_proj`, one output is 2.406
+where the exact value is 2.594. With float32 activations (and float32
+scales/biases, an exact conversion) `mx.quantized_matmul` agrees with the
+exact sum to about 1e-5 × rms. So the golden reference dump uses float32
+(`dump_reference.py --dtype float32`); see [verification.md](verification.md).
+The bf16 behaviour is still useful later: it is one example of a cheap
+datapath, and the `bf16` run shows its effect on the tokens.
 
 Norm weights (`*_layernorm`, `q_norm`, `k_norm`, `model.norm`) are plain BF16.
 
@@ -71,3 +82,4 @@ too.
 | 2026-12-10 | 4-bit codes are unpacked lowest nibble first | Matches the checkpoint | `check_format.py`: bit-exact vs `mx.dequantize` on 4 matrices |
 | 2026-12-10 | FP32→BF16 rounding is round-to-nearest-even, NaN → `0x7FC0` | Matches MLX | `check_format.py`: 0 mismatches on edge cases and ~2M random values |
 | 2026-12-10 | `fp/` dequantizes in float with one rounding, not MLX's two bf16 roundings | `fp/` is the exact reference | Differs from `mx.dequantize` by ≤ 0.054 quantization steps |
+| 2026-12-28 | The golden reference dump runs mlx-lm with float32 activations; the bf16 run is kept for comparison | MLX's CPU bf16 matmul keeps a bf16 running sum (several % error per output) | Reproduced bit-exact in numpy; the float32 run matches `fp::qmatvec` to ≤ 3.4e-5 × rms and gives the same tokens |

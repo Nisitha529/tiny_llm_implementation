@@ -14,6 +14,7 @@ import argparse
 import json
 from pathlib import Path
 
+import mlx.core as mx
 import numpy as np
 from mlx_lm import load, stream_generate
 
@@ -26,6 +27,8 @@ def main():
     ap.add_argument("--prompt", default=None, help="default: the --run's prompt")
     ap.add_argument("-n", "--max-new-tokens", type=int, default=None)
     ap.add_argument("--run", default=None, help="compare with reference/data/<run>/tokens.npy")
+    ap.add_argument("--dtype", choices=["float32", "bfloat16"], default=None,
+                    help="activation type (default: the --run's, else float32)")
     ap.add_argument("--chat", action="store_true",
                     help="wrap the prompt in the model's chat template (not used by the dumps)")
     args = ap.parse_args()
@@ -37,10 +40,14 @@ def main():
         want = np.load(run_dir / "tokens.npy").tolist()
         args.prompt = args.prompt or meta["prompt"]
         args.max_new_tokens = args.max_new_tokens or meta["n_generated"]
+        args.dtype = args.dtype or meta.get("dtype", "bfloat16")
+    args.dtype = args.dtype or "float32"
     args.prompt = args.prompt or "def fibonacci(n):"
     args.max_new_tokens = args.max_new_tokens or 32
 
     model, tokenizer = load(str(args.checkpoint))
+    if args.dtype == "float32":
+        model.set_dtype(mx.float32)
     if args.chat:
         msgs = [{"role": "user", "content": args.prompt}]
         prompt_ids = tokenizer.apply_chat_template(msgs, add_generation_prompt=True,
@@ -53,7 +60,7 @@ def main():
         out.append(int(r.token))  # default sampler is argmax (greedy)
 
     tokens = list(prompt_ids) + out
-    print(f"prompt {args.prompt!r} -> {tokenizer.decode(out)!r}")
+    print(f"[{args.dtype}] prompt {args.prompt!r} -> {tokenizer.decode(out)!r}")
     print(f"tokens: {tokens}")
 
     if want is not None:

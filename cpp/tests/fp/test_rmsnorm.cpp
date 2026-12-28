@@ -2,11 +2,14 @@
 //
 // fp::rmsnorm is the golden reference, so most checks are tight: exact bits
 // where both sides round the same way, otherwise relative error <= 1e-6.
-// Any failed check prints file:line and exits with 1.
+// With --real: case 8, against mlx-lm's tap points (skipped if the data is
+// missing). Any failed check prints file:line and exits with 1.
 #include "tinyllm/fp/rmsnorm.hpp"
 
 #include <cmath>
 #include <cstdio>
+#include <exception>
+#include <string>
 #include <vector>
 
 #include "check.hpp"
@@ -133,14 +136,105 @@ void test_in_place() {
     for (int i = 0; i < n; ++i) REQUIRE_EQ_HEX(check::float_bits(buf[i]), check::float_bits(out[i]));
 }
 
-// 8. TODO once common/npy and the reference dumps exist:
-//    pos0/embed.npy with layer 0 input_layernorm.weight should give
-//    pos0/L00_attn_norm.npy. MLX rounds its output to bf16, so the tolerance
-//    is about 2^-8 relative, not exact.
+// 8. Real data: every use of rmsnorm in the model, at every position:
+//    input_layernorm (embed or previous layer out -> attn_norm),
+//    post_attention_layernorm (resid1 -> mlp_norm), QK-norm on each of the
+//    16 query and 8 key heads (q -> q_norm, k -> k_norm, width 128), and the
+//    final norm (L27_out -> final_norm). Against mlx-lm's float32 run, so the
+//    limit is a relative error per element.
+const double kMaxRel = 1e-5;
+
+struct ErrStats {
+    double worst = 0;  // largest relative error
+    long values = 0;
+    long exact = 0;    // bit-exact
+};
+
+void compare(const float* got, const float* want, int n, ErrStats& st) {
+    st.worst = std::fmax(st.worst, check::max_rel_error(got, want, n, 1e-30));
+    for (int i = 0; i < n; ++i) st.exact += got[i] == want[i];
+    st.values += n;
+}
+
+int run_real() {
+    const tinyllm::ModelConfig& cfg = tinyllm::kQwen3_0_6B;
+    if (!check::have_files({check::weights_path("model.norm.weight"), check::ref_path("tokens.npy"),
+                            check::ref_path("pos0/L00_attn_norm.npy")}) ||
+        !check::ref_is_float32()) {
+        return check::kSkip;
+    }
+    const int n_pos = int(check::load_i32(check::ref_path("tokens.npy")).size()) - 1;
+    const std::vector<bf16> final_w = check::load_bf16(check::weights_path("model.norm.weight"));
+
+    ErrStats layer_norm, qk_norm, final_norm;
+    for (int n = 0; n < cfg.layers; ++n) {
+        const std::string wl = "model.layers." + std::to_string(n) + ".";
+        const std::vector<bf16> in_w = check::load_bf16(check::weights_path(wl + "input_layernorm.weight"));
+        const std::vector<bf16> post_w =
+            check::load_bf16(check::weights_path(wl + "post_attention_layernorm.weight"));
+        const std::vector<bf16> q_w = check::load_bf16(check::weights_path(wl + "self_attn.q_norm.weight"));
+        const std::vector<bf16> k_w = check::load_bf16(check::weights_path(wl + "self_attn.k_norm.weight"));
+
+        for (int p = 0; p < n_pos; ++p) {
+            char buf[32];
+            std::snprintf(buf, sizeof buf, "pos%d/L%02d_", p, n);
+            const std::string t = buf;
+            std::snprintf(buf, sizeof buf, "pos%d/L%02d_out.npy", p, n - 1);
+            const std::string in_tap = n == 0 ? "pos" + std::to_string(p) + "/embed.npy" : buf;
+            auto load = [&](const std::string& name) { return check::load_f32(check::ref_path(name)); };
+
+            std::vector<float> y(cfg.hidden);
+            const std::vector<float> x = load(in_tap);
+            rmsnorm(x.data(), in_w.data(), y.data(), cfg.hidden, kEps);
+            compare(y.data(), load(t + "attn_norm.npy").data(), cfg.hidden, layer_norm);
+
+            const std::vector<float> r1 = load(t + "resid1.npy");
+            rmsnorm(r1.data(), post_w.data(), y.data(), cfg.hidden, kEps);
+            compare(y.data(), load(t + "mlp_norm.npy").data(), cfg.hidden, layer_norm);
+
+            for (int kind = 0; kind < 2; ++kind) {  // 0: query heads, 1: key heads
+                const int heads = kind == 0 ? cfg.heads : cfg.kv_heads;
+                const std::vector<float> v = load(t + (kind == 0 ? "q.npy" : "k.npy"));
+                const std::vector<float> want = load(t + (kind == 0 ? "q_norm.npy" : "k_norm.npy"));
+                std::vector<float> out(v.size());
+                for (int h = 0; h < heads; ++h) {
+                    rmsnorm(v.data() + h * cfg.head_dim, (kind == 0 ? q_w : k_w).data(),
+                            out.data() + h * cfg.head_dim, cfg.head_dim, kEps);
+                }
+                compare(out.data(), want.data(), int(v.size()), qk_norm);
+            }
+
+            if (n == cfg.layers - 1) {
+                rmsnorm(load(t + "out.npy").data(), final_w.data(), y.data(), cfg.hidden, kEps);
+                compare(y.data(), load("pos" + std::to_string(p) + "/final_norm.npy").data(),
+                        cfg.hidden, final_norm);
+            }
+        }
+    }
+
+    const ErrStats* all[] = {&layer_norm, &qk_norm, &final_norm};
+    const char* names[] = {"layer norms (1024)", "QK-norms (128)", "final norm (1024)"};
+    for (int i = 0; i < 3; ++i) {
+        std::printf("  %-20s %8ld values: max relative error %.2e, %.2f%% bit-exact\n", names[i],
+                    all[i]->values, all[i]->worst, 100.0 * all[i]->exact / all[i]->values);
+        REQUIRE_LE(all[i]->worst, kMaxRel);
+    }
+    return 0;
+}
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    if (check::real_mode(argc, argv)) {
+        try {
+            const int rc = run_real();
+            if (rc == 0) std::printf("test_fp_rmsnorm --real: passed\n");
+            return rc;
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "test_fp_rmsnorm: unexpected exception: %s\n", e.what());
+            return 1;
+        }
+    }
     test_all_ones();
     test_hand_worked();
     test_all_zeros();

@@ -10,6 +10,13 @@ bit-identical, so the taps are known to come from the real model.
 Every token, prompt included, goes through the single-token decode path, as on
 the FPGA. The next token is the argmax of the logits (greedy).
 
+--dtype float32 (the default) is the golden reference for cpp/src/fp: the same
+4-bit weights (their bf16 scales and biases convert to float32 exactly), with
+float32 activations and arithmetic. --dtype bfloat16 is how mlx-lm runs the
+checkpoint by default. On the CPU that path is imprecise: its quantized matmul
+keeps a bf16 running sum (docs/number_formats.md), so a single projection
+output can be several percent off. Keep a bf16 run for comparison only.
+
 Output, in reference/data/<run>/:
   meta.json                   prompt, token counts, versions, tap list
   tokens.npy                  int32: prompt ids, then the greedy output ids
@@ -17,11 +24,12 @@ Output, in reference/data/<run>/:
   pos{P}/L{NN}_<tap>.npy
   pos{P}/final_norm.npy, pos{P}/logits.npy
 
-The model computes in bf16. Every tap is saved as float32 holding the exact
-bf16 value (bf16 -> float32 loses nothing).
+Every tap is saved as float32. In a bfloat16 run each value is an exact bf16
+value (bf16 -> float32 loses nothing).
 
 Run from the repo root:
     reference/.venv/bin/python reference/scripts/dump_reference.py
+    reference/.venv/bin/python reference/scripts/dump_reference.py --dtype bfloat16 --run bf16
     reference/.venv/bin/python reference/scripts/dump_reference.py \
         --prompt "Hello" --max-new-tokens 4 --run hello
 """
@@ -118,12 +126,16 @@ def main():
     ap.add_argument("--prompt", default="def fibonacci(n):")
     ap.add_argument("--max-new-tokens", type=int, default=8)
     ap.add_argument("--run", default="default", help="output folder name under reference/data/")
+    ap.add_argument("--dtype", choices=["float32", "bfloat16"], default="float32",
+                    help="activation type (default float32, the golden reference)")
     ap.add_argument("--taps-positions", type=int, default=None,
                     help="save full taps only for the first N positions (default: all); "
                          "logits and tokens are always saved")
     args = ap.parse_args()
 
     model, tokenizer = load(str(args.checkpoint))
+    if args.dtype == "float32":
+        model.set_dtype(mx.float32)  # floating parameters only; 4-bit codes untouched
     prompt_ids = tokenizer.encode(args.prompt)
     if not prompt_ids:
         raise SystemExit("prompt encodes to zero tokens")
@@ -175,8 +187,9 @@ def main():
         "n_generated": len(tokens) - n_prompt,
         "n_positions": n_positions,
         "taps_positions": args.taps_positions if args.taps_positions is not None else n_positions,
+        "dtype": args.dtype,
         "activation_dtype": act_dtype,
-        "tap_dtype": "float32 holding exact bf16 values",
+        "tap_dtype": "float32" if args.dtype == "float32" else "float32 holding exact bf16 values",
         "layer_taps": LAYER_TAPS,
         "versions": {p: version(p) for p in ("mlx", "mlx-lm", "numpy")},
         "output_text": tokenizer.decode(tokens[n_prompt:]),
