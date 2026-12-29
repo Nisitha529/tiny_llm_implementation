@@ -66,6 +66,15 @@ y[i + 64] = x[i+64]·cos(a) + x[i]·sin(a)
 `cos`/`sin` can come from a table indexed by `(p, i)`, or be updated from
 position to position. That choice is open.
 
+**Precision.** The angle `p·f_i` reaches 38,911 rad at the last position
+(`f_0 = 1`). mlx computes it in float32, so its error grows with `p`
+(measured 2026-12-29: 5e-7 rad at `p = 9` on the reference run, about
+4e-3 × rms at `p = 38,911` on random vectors). `fp/rope` computes the angle,
+`cos` and `sin` in double, so it stays exact to float rounding at every
+position. Whatever `hw/rope` chooses must be checked at large positions too,
+not only at the reference run's 0…10: a position-to-position update adds
+rounding error at every step.
+
 ## `attention`
 
 For layer `L`, at position `p`, for each query head `h` (16 heads) using KV

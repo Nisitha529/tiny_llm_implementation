@@ -53,7 +53,7 @@ constexpr double kBytesPerWeight = kBits / 8.0 + 4.0 / kGroupSize;  // 0.53125
 }  // namespace quant
 
 //                                  layers hidden heads kv  head mlp   vocab   max_pos rope_theta rms_eps
-constexpr ModelConfig kQwen3_0_6B = {28,   1024,  16,   8,  128, 3072, 151936, 65536,  1.0e6,     1.0e-6};
+constexpr ModelConfig kQwen3_0_6B = {28,   1024,  16,   8,  128, 3072, 151936, 38912,  1.0e6,     1.0e-6};
 
 // Small model with the same structure, for simulating the full RTL with
 // random weights. Every input width is a multiple of quant::kGroupSize.

@@ -45,8 +45,8 @@ whether the whole model still produces the same greedy tokens. Details:
 | 5 | `fp/embedding` | ✅ | Real data: bit-exact on every fed token |
 | 6 | `fp/qmatvec` | ✅ | Real data: all 7 projections of layers 0, 13, 27 and `lm_head`, within 3.4e-5 × rms |
 | 7 | `fp/vecops` | ✅ | Real data: 616 residual adds bit-exact; argmax picks mlx-lm's token at every step |
-| 8 | `fp/swiglu` | | vs `L00_act.npy` |
-| 9 | `fp/rope` | | `L00_q_norm` → `L00_q_rope` |
+| 8 | `fp/swiglu` | ✅ | Real data: all 308 uses (11 positions × 28 layers) within 9.0e-7 relative |
+| 9 | `fp/rope` | ✅ | Real data: all q and k uses within 5.3e-7 rad (angle error); position 0 bit-exact |
 | 10 | `model/kv_cache`, `fp/attention` | | Cache built from `k_rope`/`v` of earlier positions |
 | 11 | `model/weights` | | Loads `weights/npy/` into `ModelWeights` |
 | 12 | `model/qwen3` | | `test_layer` (layer 0 vs `L00_*`), then `test_generate` |
