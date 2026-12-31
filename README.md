@@ -15,7 +15,7 @@ ARM cores load weights and handle text input and output.
 | Phase | What | State |
 |---|---|---|
 | 0 | Reference data from mlx-lm (`reference/`) | Done |
-| 1 | C++ kernels, float and hardware-exact (`cpp/`) | In progress: `bf16`, `npy`, `qweights`, `fp/rmsnorm`, `fp/embedding`, `fp/qmatvec`, `fp/vecops`, `fp/swiglu`, `fp/rope` done and checked on real data |
+| 1 | C++ kernels, float and hardware-exact (`cpp/`) | In progress: `bf16`, `npy`, `qweights`, `fp/rmsnorm`, `fp/embedding`, `fp/qmatvec`, `fp/vecops`, `fp/swiglu`, `fp/rope`, `fp/attention`, KV cache done and checked on real data |
 | 2 | RTL kernels plus Verilator testbenches (`rtl/`) | Not started |
 | 3 | Zybo Z7-20 build and ARM software (`fpga/`) | Not started |
 

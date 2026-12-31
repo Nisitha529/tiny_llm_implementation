@@ -79,7 +79,7 @@ ctest --test-dir build/cpp -L real     # real-data tests only
 ```
 
 How close `fp/` is to the float32 reference (measured 2026-12-28; `swiglu`
-and `rope` 2026-12-29):
+and `rope` 2026-12-29; `attention` 2026-12-31):
 
 | Kernel | Agreement |
 |---|---|
@@ -89,6 +89,7 @@ and `rope` 2026-12-29):
 | `rmsnorm` | ≤ 2.7e-6 relative per element (limit 1e-5) |
 | `swiglu` | ≤ 9.0e-7 relative per element (limit 5e-6) |
 | `rope` | ≤ 5.3e-7 rad angle error per pair (limit (p + 1) × 2.4e-7 at position p); position 0 bit-exact |
+| `attention` | ≤ 3.0e-5 × rms (limit 1e-4), cosine 1.0000000; position 0 bit-exact |
 
 ## RTL tests (L3)
 

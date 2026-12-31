@@ -91,6 +91,14 @@ position `p`. In decode, every past position is visible, so no mask is
 needed. The output is the 16 heads joined into 2048 values. The cache stays
 in DDR: 28 layers × 2 × 8 heads × 128 × 2 bytes = 112 KiB per position.
 
+`fp/attention` makes two passes over the cache per head: one for the largest
+score, one that recomputes the scores and sums `e^(s − max) · V`, so it needs
+no buffer of `p + 1` scores. A hardware version can instead do it in one pass
+with a running maximum ("online softmax"), rescaling the sum whenever the
+maximum grows. mlx's float32 attention is within 3e-5 × rms of the exact
+value on the reference run (measured 2026-12-31). The largest spread of
+scores within one head was about 25, so `e^(s − max)` spans about e^-25 to 1.
+
 ## `swiglu`
 
 `y[i] = silu(g[i]) · u[i]`, with `silu(z) = z / (1 + e^(−z))`, width 3072.

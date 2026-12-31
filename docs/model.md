@@ -18,7 +18,7 @@ its `config.json` and the tensor shapes in `model.safetensors`.
 | Tied embeddings | Yes | The output layer reuses the embedding table |
 | RoPE θ | 1,000,000 | |
 | RMSNorm ε | 1e-6 | |
-| Max position | 65,536 | Limited in practice by KV cache memory |
+| Max position | 38,912 | Limited in practice by KV cache memory |
 | Weights | 4-bit, groups of 128 | See [number_formats.md](number_formats.md) |
 
 ## Tensors

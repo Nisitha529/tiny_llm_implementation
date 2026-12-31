@@ -41,7 +41,8 @@ be a namespace name.
 
 Done and tested, on hand-built, random and real data: `common/bf16`,
 `common/npy`, `common/qweights`, `fp/rmsnorm`, `fp/embedding`, `fp/qmatvec`,
-`fp/vecops`, `fp/swiglu` and `fp/rope`. The other `fp/`, `model/` and `hw/` sources are still TODO
+`fp/vecops`, `fp/swiglu`, `fp/rope`, `fp/attention` and `model/kv_cache`.
+The other `fp/`, `model/` and `hw/` sources are still TODO
 stubs. `hw/` headers stay placeholders until the activation format is chosen.
 Step-by-step status: [../docs/roadmap.md](../docs/roadmap.md).
 
